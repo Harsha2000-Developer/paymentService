@@ -1,6 +1,6 @@
 package com.ecommerce.paymentservice.config;
 
-import com.ecommerce.paymentservice.events.Topics;
+import com.ecommerce.paymentservice.event.KafkaTopics;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -30,9 +30,9 @@ public class KafkaTopicConfig {
         int partitions = properties.kafka().partitions();
         short replicas = properties.kafka().replicationFactor();
         return new KafkaAdmin.NewTopics(
-                topic(Topics.PAYMENTS, partitions, replicas),
-                topic(Topics.PAYMENT_COMMANDS, partitions, replicas),
-                topic(Topics.deadLetter(Topics.PAYMENT_COMMANDS, service), 1, replicas));
+                topic(KafkaTopics.PAYMENTS, partitions, replicas),
+                topic(KafkaTopics.PAYMENT_COMMANDS, partitions, replicas),
+                topic(KafkaTopics.deadLetter(KafkaTopics.PAYMENT_COMMANDS, service), 1, replicas));
     }
 
     private static NewTopic topic(String name, int partitions, short replicas) {

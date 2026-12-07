@@ -1,11 +1,10 @@
 package com.ecommerce.paymentservice.gateway;
 
 import com.ecommerce.paymentservice.config.AppProperties;
-import com.ecommerce.paymentservice.domain.PaymentGateway;
+import com.ecommerce.paymentservice.service.PaymentGateway;
 import java.math.BigDecimal;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
@@ -14,12 +13,11 @@ import org.springframework.stereotype.Component;
  * to exercise. Replace this bean with a provider client (Stripe, Adyen) for real payments.
  */
 @Component
+@Slf4j
 public class SimulatedPaymentGateway implements PaymentGateway {
 
     /** Decline reason for amounts above the limit. */
     public static final String LIMIT_EXCEEDED = "LIMIT_EXCEEDED";
-
-    private static final Logger log = LoggerFactory.getLogger(SimulatedPaymentGateway.class);
 
     private final BigDecimal approvalLimit;
 

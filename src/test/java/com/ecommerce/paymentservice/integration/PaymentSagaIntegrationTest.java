@@ -7,9 +7,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ecommerce.paymentservice.events.PaymentEvents;
-import com.ecommerce.paymentservice.messaging.InboundMessages;
-import com.ecommerce.paymentservice.events.Topics;
+import com.ecommerce.paymentservice.event.KafkaTopics;
+import com.ecommerce.paymentservice.event.incoming.IncomingEventPayloads;
+import com.ecommerce.paymentservice.event.outgoing.PaymentEvents;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -72,8 +72,8 @@ class PaymentSagaIntegrationTest {
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaAdmin.getConfigurationProperties().get("bootstrap.servers"),
                 ConsumerConfig.GROUP_ID_CONFIG, "test-" + UUID.randomUUID(),
                 ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"), new StringDeserializer(), new StringDeserializer());
-        consumer.subscribe(List.of(Topics.PAYMENTS,
-                Topics.deadLetter(Topics.PAYMENT_COMMANDS, "paymentservice")));
+        consumer.subscribe(List.of(KafkaTopics.PAYMENTS,
+                KafkaTopics.deadLetter(KafkaTopics.PAYMENT_COMMANDS, "paymentservice")));
         poller = Thread.ofVirtual().start(() -> {
             while (polling) {
                 consumer.poll(Duration.ofMillis(200)).forEach(received::add);
@@ -93,35 +93,35 @@ class PaymentSagaIntegrationTest {
         UUID approved = UUID.randomUUID();
         UUID customer = UUID.randomUUID();
         String authorize = "{\"orderId\":\"%s\",\"customerId\":\"%s\",\"amount\":%s}";
-        UUID commandId = publish(Topics.PAYMENT_COMMANDS, approved, InboundMessages.AUTHORIZE_PAYMENT,
+        UUID commandId = publish(KafkaTopics.PAYMENT_COMMANDS, approved, IncomingEventPayloads.AUTHORIZE_PAYMENT,
                 authorize.formatted(approved, customer, "49.98"));
         assertThat(reply(approved, PaymentEvents.AUTHORIZED).get("data").get("amount").decimalValue())
                 .isEqualByComparingTo("49.98");
 
         // Redelivery of the same command is skipped.
-        publishWithId(commandId, Topics.PAYMENT_COMMANDS, approved, InboundMessages.AUTHORIZE_PAYMENT,
+        publishWithId(commandId, KafkaTopics.PAYMENT_COMMANDS, approved, IncomingEventPayloads.AUTHORIZE_PAYMENT,
                 authorize.formatted(approved, customer, "49.98"));
 
         UUID tooExpensive = UUID.randomUUID();
-        publish(Topics.PAYMENT_COMMANDS, tooExpensive, InboundMessages.AUTHORIZE_PAYMENT,
+        publish(KafkaTopics.PAYMENT_COMMANDS, tooExpensive, IncomingEventPayloads.AUTHORIZE_PAYMENT,
                 authorize.formatted(tooExpensive, customer, "9999.00"));
         assertThat(reply(tooExpensive, PaymentEvents.DECLINED).get("data").get("reason").asString())
                 .isEqualTo("LIMIT_EXCEEDED");
 
-        publish(Topics.PAYMENT_COMMANDS, approved, InboundMessages.VOID_PAYMENT,
+        publish(KafkaTopics.PAYMENT_COMMANDS, approved, IncomingEventPayloads.VOID_PAYMENT,
                 "{\"orderId\":\"%s\"}".formatted(approved));
         assertThat(reply(approved, PaymentEvents.VOIDED)).isNotNull();
 
         mvc.perform(get("/api/v1/payments/" + approved).with(admin()))
                 .andExpect(jsonPath("$.status").value("VOIDED"));
         assertThat(received.stream().filter(record -> record.key().equals(approved.toString())
-                && record.topic().equals(Topics.PAYMENTS)).count()).isEqualTo(2);
+                && record.topic().equals(KafkaTopics.PAYMENTS)).count()).isEqualTo(2);
     }
 
     @Test
     void poisonMessagesGoToTheDeadLetterTopic() {
         UUID order = UUID.randomUUID();
-        kafka.send(Topics.PAYMENT_COMMANDS, order.toString(), "this is not json");
+        kafka.send(KafkaTopics.PAYMENT_COMMANDS, order.toString(), "this is not json");
 
         await().atMost(Duration.ofSeconds(30)).until(() -> received.stream().anyMatch(record ->
                 record.topic().endsWith(".dlt") && order.toString().equals(record.key())));
@@ -141,7 +141,7 @@ class PaymentSagaIntegrationTest {
 
     private JsonNode reply(UUID order, String type) {
         return await().atMost(Duration.ofSeconds(30)).until(() -> received.stream()
-                .filter(record -> record.topic().equals(Topics.PAYMENTS) && order.toString().equals(record.key()))
+                .filter(record -> record.topic().equals(KafkaTopics.PAYMENTS) && order.toString().equals(record.key()))
                 .map(record -> json.readTree(record.value()))
                 .filter(event -> type.equals(event.get("type").asString()))
                 .findFirst().orElse(null), java.util.Objects::nonNull);
