@@ -14,7 +14,7 @@ COPY src/ src/
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests \
  && java -Djarmode=tools -jar target/paymentservice.jar extract --layers --launcher --destination target/extracted
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:24-jre
 LABEL org.opencontainers.image.title="paymentservice" \
       org.opencontainers.image.description="Payment service for the ecommerce platform (internal; driven by the checkout saga)" \
       org.opencontainers.image.source="https://github.com/Harsha2000-Developer/paymentservice"
